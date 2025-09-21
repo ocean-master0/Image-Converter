@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width initial-scale=1" />
+    <title>Image Converter</title>
+    <meta name="color-scheme" content="dark light" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- GIF encoder (ensures GIF output always works, static frame) -->
+    <script type="module">
+      import { GIFEncoder, quantize, applyPalette } from "https://cdn.jsdelivr.net/npm/gifenc@1.0.3/dist/gifenc.esm.js";
+      window.__gifenc = { GIFEncoder, quantize, applyPalette };
+      window.dispatchEvent(new Event('gifenc:ready'));
+    </script>
+  </head>
+  <body class="min-h-screen bg-neutral-950 text-neutral-100 antialiased" style="font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;">
+    <!-- Animated background overlay -->
+    <div aria-hidden="true" class="fixed inset-0 pointer-events-none overflow-hidden">
+      <!-- Rotating conic gradients -->
+      <div class="absolute left-[-15%] top-[-20%] h-[70vmax] w-[70vmax] rounded-full blur-3xl opacity-[0.12] animate-spin motion-reduce:animate-none" style="background: conic-gradient(from 90deg at 50% 50%, #0ea5e9, #6366f1, #22d3ee, #0ea5e9); animation-duration: 42s;"></div>
+      <div class="absolute right-[-20%] bottom-[-25%] h-[60vmax] w-[60vmax] rounded-full blur-3xl opacity-[0.10] animate-spin motion-reduce:animate-none" style="background: conic-gradient(from 180deg at 50% 50%, #22c55e, #14b8a6, #06b6d4, #22c55e); animation-duration: 58s; animation-direction: reverse;"></div>
+      <!-- Subtle dot grid -->
+      <div class="absolute inset-0 opacity-[0.12]" style="background-image: radial-gradient(rgba(255,255,255,0.05) 1px, transparent 1px); background-size: 22px 22px;"></div>
+      <!-- Vignette for depth -->
+      <div class="absolute inset-0" style="background: radial-gradient(1200px 600px at 50% 0%, rgba(255,255,255,0.06), transparent 50%), radial-gradient(1200px 600px at 50% 100%, rgba(0,0,0,0.25), transparent 50%);"></div>
+    </div>
+
+    <div class="min-h-screen flex flex-col">
+      <!-- Header -->
+      <header class="sticky top-0 z-40 backdrop-blur border-b border-neutral-800/70 bg-neutral-950/50">
+        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="h-9 w-9 rounded-lg bg-neutral-900 border border-neutral-800 flex items-center justify-center tracking-tight text-sm font-semibold hover:-translate-y-0.5 transition-transform">
+              <span class="sr-only">Logo</span>
+              <span class="text-neutral-200">PX</span>
+            </div>
+            <div class="flex flex-col">
+              <h1 class="text-[18px] sm:text-[20px] font-semibold tracking-tight leading-none">Image Converter</h1>
+              <p class="text-neutral-400 text-xs sm:text-[13px]">JPEG · PNG · WebP · BMP · static GIF</p>
+            </div>
+          </div>
+          <div class="hidden sm:flex items-center gap-2">
+            <button id="pasteBtn" class="inline-flex items-center gap-2 h-9 px-3 rounded-md border border-neutral-800 bg-neutral-900 hover:bg-neutral-800 hover:border-neutral-700 transition-all text-[13px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-700">
+              <i data-lucide="clipboard-paste" class="w-4 h-4"></i>
+              Paste image
+            </button>
+            <button id="resetBtn" class="inline-flex items-center gap-2 h-9 px-3 rounded-md border border-neutral-800 bg-neutral-900 hover:bg-neutral-800 hover:border-neutral-700 transition-all text-[13px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-700">
+              <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+              Reset
+            </button>
+            <a href="#matrix" class="inline-flex items-center gap-2 h-9 px-3 rounded-md border border-neutral-800 bg-neutral-900 hover:bg-neutral-800 hover:border-neutral-700 transition-all text-[13px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-700">
+              <i data-lucide="grid" class="w-4 h-4"></i>
+              Matrix
+            </a>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main -->
+      <main class="flex-1">
+        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10">
+          <!-- Intro -->
+          <section class="mb-8">
+            <div class="rounded-xl border border-neutral-800 bg-neutral-950 hover:border-neutral-700 transition-colors">
+              <div class="p-5 sm:p-6">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div class="flex items-center gap-3">
+                    <div class="h-10 w-10 rounded-lg border border-neutral-800 bg-neutral-900 flex items-center justify-center">
+                      <i data-lucide="image-down" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                      <h2 class="text-[20px] sm:text-[22px] font-semibold tracking-tight leading-tight">Convert images directly in your browser</h2>
+                      <p class="text-[13px] text-neutral-400">Drag & drop, paste, or browse a file. First frame only for GIF inputs.</p>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <label for="fileInput" class="inline-flex cursor-pointer items-center gap-2 h-10 px-3.5 rounded-md border border-neutral-800 bg-neutral-900 hover:bg-neutral-800 hover:border-neutral-700 transition-all text-[13px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-700">
+                      <i data-lucide="upload" class="w-4 h-4"></i>
+                      Browse
+                    </label>
+                    <input id="fileInput" type="file" accept=".png,.jpg,.jpeg,.webp,.bmp,.gif,image/png,image/jpeg,image/webp,image/bmp,image/gif" class="hidden" />
+                    <button id="convertBtn" disabled class="inline-flex items-center gap-2 h-10 px-3.5 rounded-md border border-neutral-800 bg-neutral-900 text-neutral-500 transition-all text-[13px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-700">
+                      <i data-lucide="wand-2" class="w-4 h-4"></i>
+                      Convert & Download
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div id="dropZone" class="border-t border-neutral-800/80 p-6 sm:p-8 rounded-b-xl bg-neutral-950">
+                <div class="w-full border border-dashed border-neutral-800 rounded-xl bg-neutral-950 hover:border-neutral-700 transition-colors">
+                  <div class="flex flex-col items-center justify-center py-10 px-4 text-center">
+                    <i data-lucide="file-image" class="w-8 h-8 text-neutral-400 mb-3 animate-pulse"></i>
+                    <p class="text-[13px] text-neutral-400">Drag & drop an image here, paste from clipboard, or click Browse above.</p>
+                    <p class="text-[12px] text-neutral-500 mt-1">Supported inputs: JPEG, PNG, WebP, BMP, GIF (first frame only)</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Workspace -->
+          <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Left: Input preview + metadata -->
+            <div class="rounded-xl border border-neutral-800 bg-neutral-950 hover:border-neutral-700 transition-colors">
+              <div class="p-4 sm:p-5 flex items-center justify-between border-b border-neutral-800">
+                <div class="flex items-center gap-2">
+                  <i data-lucide="image" class="w-4 h-4 text-neutral-300"></i>
+                  <h3 class="text-[16px] font-medium tracking-tight">Input</h3>
+                </div>
+                <div id="gifNote" class="hidden text-[12px] text-amber-400/90 flex items-center gap-1">
+                  <i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i>
+                  GIF detected — only first frame will be used
+                </div>
+              </div>
+              <div class="p-5">
+                <div class="aspect-video w-full rounded-lg border border-neutral-800 bg-neutral-900/40 flex items-center justify-center overflow-hidden">
+                  <img id="inputPreview" alt="Input preview" class="max-h-[60vh] object-contain select-none pointer-events-none" />
+                </div>
+                <div class="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div class="rounded-lg border border-neutral-800 bg-neutral-900/50 p-3">
+                    <div class="text-[11px] text-neutral-500">Name</div>
+                    <div id="metaName" class="text-[13px] text-neutral-200 truncate">—</div>
+                  </div>
+                  <div class="rounded-lg border border-neutral-800 bg-neutral-900/50 p-3">
+                    <div class="text-[11px] text-neutral-500">Type</div>
+                    <div id="metaType" class="text-[13px] text-neutral-200">—</div>
+                  </div>
+                  <div class="rounded-lg border border-neutral-800 bg-neutral-900/50 p-3">
+                    <div class="text-[11px] text-neutral-500">Size</div>
+                    <div id="metaSize" class="text-[13px] text-neutral-200">—</div>
+                  </div>
+                  <div class="rounded-lg border border-neutral-800 bg-neutral-900/50 p-3">
+                    <div class="text-[11px] text-neutral-500">Dimensions</div>
+                    <div id="metaDims" class="text-[13px] text-neutral-200">—</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Controls + Output -->
+            <div class="rounded-xl border border-neutral-800 bg-neutral-950 hover:border-neutral-700 transition-colors">
+              <div class="p-4 sm:p-5 flex items-center justify-between border-b border-neutral-800">
+                <div class="flex items-center gap-2">
+                  <i data-lucide="settings" class="w-4 h-4 text-neutral-300"></i>
+                  <h3 class="text-[16px] font-medium tracking-tight">Conversion Settings</h3>
+                </div>
+                <div id="browserNotes" class="text-[12px] text-neutral-400 flex items-center gap-2"></div>
+              </div>
+              <div class="p-5 space-y-5">
+                <!-- Output format -->
+                <div>
+                  <div class="text-[12px] text-neutral-400 mb-2">Output format</div>
+                  <div id="formatTabs" class="flex flex-wrap gap-2">
+                    <button data-format="png" class="format-btn inline-flex items-center gap-2 h-9 px-3 rounded-md border border-neutral-800 bg-neutral-900 hover:bg-neutral-800 hover:border-neutral-700 transition-all text-[13px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-700">
+                      <i data-lucide="file-type-2" class="w-4 h-4"></i> PNG
+                    </button>
+                    <button data-format="jpeg" class="format-btn inline-flex items-center gap-2 h-9 px-3 rounded-md border border-neutral-800 bg-neutral-900 hover:bg-neutral-800 hover:border-neutral-700 transition-all text-[13px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-700">
+                      <i data-lucide="file-type-2" class="w-4 h-4"></i> JPEG
+                    </button>
+                    <button data-format="webp" class="format-btn inline-flex items-center gap-2 h-9 px-3 rounded-md border border-neutral-800 bg-neutral-900 hover:bg-neutral-800 hover:border-neutral-700 transition-all text-[13px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-700">
+                      <i data-lucide="file-type-2" class="w-4 h-4"></i> WebP
+                    </button>
+                    <button data-format="bmp" class="format-btn inline-flex items-center gap-2 h-9 px-3 rounded-md border border-neutral-800 bg-neutral-900 hover:bg-neutral-800 hover:border-neutral-700 transition-all text-[13px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-700">
+                      <i data-lucide="file-type-2" class="w-4 h-4"></i> BMP
+                    </button>
+                    <button data-format="gif" class="format-btn inline-flex items-center gap-2 h-9 px-3 rounded-md border border-neutral-800 bg-neutral-900 hover:bg-neutral-800 hover:border-neutral-700 transition-all text-[13px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-700">
+                      <i data-lucide="file-type-2" class="w-4 h-4"></i> GIF (static)
+                    </button>
+                  </div>
+                  <div id="gifSupportNote" class="mt-2 hidden text-[12px] text-emerald-400 flex items-center gap-1">
+                    <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
+                    GIF export ready — encoded client‑side (static)
+                  </div>
+                </div>
+
+                <!-- Quality (JPEG/WebP) -->
+                <div id="qualityRow" class="hidden">
+                  <div class="text-[12px] text-neutral-400 mb-2">Quality (JPEG/WebP)</div>
+                  <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2">
+                      <button data-q="0.6" class="q-btn inline-flex items-center justify-center h-9 px-3 rounded-md border border-neutral-800 bg-neutral-900 hover:bg-neutral-800 hover:border-neutral-700 text-[13px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-700">60</button>
+                      <button data-q="0.8" class="q-btn inline-flex items-center justify-center h-9 px-3 rounded-md border border-neutral-800 bg-neutral-900 hover:bg-neutral-800 hover:border-neutral-700 text-[13px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-700">80</button>
+                      <button data-q="0.92" class="q-btn inline-flex items-center justify-center h-9 px-3 rounded-md border border-neutral-800 bg-neutral-900 hover:bg-neutral-800 hover:border-neutral-700 text-[13px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-700">92</button>
+                    </div>
+                    <div class="h-9 w-px bg-neutral-800 mx-1"></div>
+                    <div class="flex items-center gap-2">
+                      <span class="text-[12px] text-neutral-400">Custom</span>
+                      <input id="qualityInput" type="number" min="1" max="100" step="1" value="92" class="h-9 w-20 rounded-md border border-neutral-800 bg-neutral-900 px-2 text-[13px] outline-none focus:border-neutral-600" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Size -->
+                <div>
+                  <div class="text-[12px] text-neutral-400 mb-2">Resize (optional)</div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex items-center gap-2">
+                      <div class="flex items-center gap-2 rounded-md border border-neutral-800 bg-neutral-900 px-2 h-9">
+                        <span class="text-[12px] text-neutral-400">W</span>
+                        <input id="widthInput" type="number" min="1" class="h-7 w-24 bg-transparent outline-none text-[13px]" />
+                      </div>
+                      <button id="lockBtn" class="inline-flex items-center gap-1 h-9 px-3 rounded-md border border-neutral-800 bg-neutral-900 hover:bg-neutral-800 hover:border-neutral-700 text-[13px] transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-700" title="Lock aspect ratio">
+                        <i data-lucide="link-2" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">Lock</span>
+                      </button>
+                      <div class="flex items-center gap-2 rounded-md border border-neutral-800 bg-neutral-900 px-2 h-9">
+                        <span class="text-[12px] text-neutral-400">H</span>
+                        <input id="heightInput" type="number" min="1" class="h-7 w-24 bg-transparent outline-none text-[13px]" />
+                      </div>
+                    </div>
+                    <button id="resetSizeBtn" class="inline-flex items-center gap-2 h-9 px-3 rounded-md border border-neutral-800 bg-neutral-900 hover:bg-neutral-800 hover:border-neutral-700 text-[13px] transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-700">
+                      <i data-lucide="maximize" class="w-4 h-4"></i>
+                      Original size
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Background fill (for non-alpha formats) -->
+                <div id="bgRow" class="hidden">
+                  <div class="text-[12px] text-neutral-400 mb-2">Background fill for non‑alpha formats (JPEG, BMP, GIF)</div>
+                  <div class="flex items-center gap-3">
+                    <div class="flex items-center gap-2 rounded-md border border-neutral-800 bg-neutral-900 px-3 h-10">
+                      <span class="text-[12px] text-neutral-400">Color</span>
+                      <input id="bgColorInput" type="color" value="#000000" class="h-7 w-10 bg-transparent border-0 outline-none p-0" />
+                      <input id="bgHexInput" type="text" value="#000000" class="h-8 w-28 rounded-md border border-neutral-800 bg-neutral-900 px-2 text-[13px] outline-none focus:border-neutral-600" />
+                    </div>
+                    <div class="text-[12px] text-neutral-500">Used only when the image has transparency</div>
+                  </div>
+                </div>
+
+                <!-- Output preview -->
+                <div class="pt-2">
+                  <div class="flex items-center justify-between mb-2">
+                    <div class="flex items-center gap-2">
+                      <i data-lucide="download" class="w-4 h-4 text-neutral-300"></i>
+                      <h4 class="text-[15px] font-medium tracking-tight">Output preview</h4>
+                    </div>
+                    <div id="outputMeta" class="text-[12px] text-neutral-400">—</div>
+                  </div>
+                  <div class="aspect-video w-full rounded-lg border border-neutral-800 bg-neutral-900/40 flex items-center justify-center overflow-hidden">
+                    <img id="outputPreview" alt="Output preview" class="max-h-[60vh] object-contain select-none pointer-events-none" />
+                  </div>
+                  <div class="mt-3 flex flex-wrap items-center gap-2">
+                    <a id="downloadLink" download class="inline-flex items-center gap-2 h-10 px-3.5 rounded-md border border-neutral-800 bg-neutral-900 hover:bg-neutral-800 hover:border-neutral-700 transition-all text-[13px] pointer-events-none text-neutral-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-700">
+                      <i data-lucide="save" class="w-4 h-4"></i>
+                      Download
+                    </a>
+                    <button id="openNewTabBtn" disabled class="inline-flex items-center gap-2 h-10 px-3.5 rounded-md border border-neutral-800 bg-neutral-900 hover:bg-neutral-800 hover:border-neutral-700 transition-all text-[13px] text-neutral-400 disabled:text-neutral-500 disabled:pointer-events-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-700">
+                      <i data-lucide="external-link" class="w-4 h-4"></i>
+                      Open in new tab
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Matrix -->
+          <section id="matrix" class="mt-10">
+            <div class="rounded-xl border border-neutral-800 overflow-hidden hover:border-neutral-700 transition-colors">
+              <div class="p-5 border-b border-neutral-800 bg-neutral-950">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-3">
+                    <div class="h-9 w-9 rounded-lg border border-neutral-800 bg-neutral-900 flex items-center justify-center">
+                      <i data-lucide="grid" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                      <h3 class="text-[18px] font-semibold tracking-tight">Browser Image Format Conversion Matrix</h3>
+                      <p class="text-[12.5px] text-neutral-400">Canvas-based conversions. GIF output is static (first frame) and encoded client‑side.</p>
+                    </div>
+                  </div>
+                  <div id="matrixLegend" class="hidden sm:flex items-center gap-3 text-[12px]">
+                    <span class="inline-flex items-center gap-1 text-emerald-400">
+                      <i data-lucide="check" class="w-3.5 h-3.5"></i> Supported
+                    </span>
+                    <span class="inline-flex items-center gap-1 text-amber-400">
+                      <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i> Static only (GIF)
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div class="p-5 bg-neutral-950">
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left text-[13px]">
+                    <thead>
+                      <tr class="text-neutral-400">
+                        <th class="py-2 pr-4 border-b border-neutral-800">From \ To</th>
+                        <th class="py-2 px-4 border-b border-neutral-800">PNG</th>
+                        <th class="py-2 px-4 border-b border-neutral-800">JPEG</th>
+                        <th class="py-2 px-4 border-b border-neutral-800">WebP</th>
+                        <th class="py-2 px-4 border-b border-neutral-800">BMP</th>
+                        <th class="py-2 px-4 border-b border-neutral-800">Static GIF</th>
+                      </tr>
+                    </thead>
+                    <tbody id="matrixBody" class="align-top">
+                      <!-- Filled by JS -->
+                    </tbody>
+                  </table>
+                </div>
+                <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div class="rounded-lg border border-neutral-800 bg-neutral-900/50 p-3">
+                    <div class="text-[12px] text-neutral-400">Output formats</div>
+                    <div class="text-[13px] text-neutral-200">PNG, JPEG, WebP, BMP, GIF (static)</div>
+                  </div>
+                  <div class="rounded-lg border border-neutral-800 bg-neutral-900/50 p-3">
+                    <div class="text-[12px] text-neutral-400">How it works</div>
+                    <div class="text-[13px] text-neutral-200">Draw to canvas → export Blob/DataURL → download</div>
+                  </div>
+                  <div class="rounded-lg border border-neutral-800 bg-neutral-900/50 p-3">
+                    <div class="text-[12px] text-neutral-400">Notes</div>
+                    <div class="text-[13px] text-neutral-200">GIF is encoded client‑side (static); BMP via custom encoder.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Unsupported notice -->
+          <section class="mt-6">
+            <div class="rounded-lg border border-neutral-800 bg-neutral-950 p-4">
+              <div class="flex items-start gap-3">
+                <i data-lucide="info" class="w-4 h-4 text-neutral-300 mt-0.5"></i>
+                <p class="text-[13px] text-neutral-400">
+                  Not supported in-browser: RAW, PSD/AI/EPS (as output), AVIF/HEIC (partial), animated GIF output, TIFF, ICO, ICNS, XCF. Use server-side or WASM tools for those.
+                </p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <!-- Footer -->
+      <footer class="border-t border-neutral-800">
+        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between">
+          <p class="text-[12.5px] text-neutral-500">Built with Canvas API. Runs fully client‑side.</p>
+          <div class="flex items-center gap-4 text-[12.5px] text-neutral-500">
+            <span class="inline-flex items-center gap-1"><i data-lucide="shield" class="w-3.5 h-3.5"></i> Private</span>
+            <span class="inline-flex items-center gap-1"><i data-lucide="cpu" class="w-3.5 h-3.5"></i> Efficient</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+
+    <!-- Offscreen canvas for processing -->
+    <canvas id="workCanvas" class="hidden"></canvas>
+
+    <script>
+      // Icon init
+      document.addEventListener('DOMContentLoaded', () => {
+        if (window.lucide && typeof lucide.createIcons === 'function') {
+          lucide.createIcons({ attrs: { 'stroke-width': 1.5 } });
+        }
+      });
+
+      // DOM elements
+      const fileInput = document.getElementById('fileInput');
+      const dropZone = document.getElementById('dropZone');
+      const inputPreview = document.getElementById('inputPreview');
+      const metaName = document.getElementById('metaName');
+      const metaType = document.getElementById('metaType');
+      const metaSize = document.getElementById('metaSize');
+      const metaDims = document.getElementById('metaDims');
+      const gifNote = document.getElementById('gifNote');
+
+      const formatTabs = document.getElementById('formatTabs');
+      const formatButtons = Array.from(document.querySelectorAll('.format-btn'));
+      const gifSupportNote = document.getElementById('gifSupportNote');
+      const browserNotes = document.getElementById('browserNotes');
+
+      const qualityRow = document.getElementById('qualityRow');
+      const qButtons = Array.from(document.querySelectorAll('.q-btn'));
+      const qualityInput = document.getElementById('qualityInput');
+
+      const widthInput = document.getElementById('widthInput');
+      const heightInput = document.getElementById('heightInput');
+      const resetSizeBtn = document.getElementById('resetSizeBtn');
+      const lockBtn = document.getElementById('lockBtn');
+
+      const bgRow = document.getElementById('bgRow');
+      const bgColorInput = document.getElementById('bgColorInput');
+      const bgHexInput = document.getElementById('bgHexInput');
+
+      const convertBtn = document.getElementById('convertBtn');
+      const downloadLink = document.getElementById('downloadLink');
+      const openNewTabBtn = document.getElementById('openNewTabBtn');
+      const outputPreview = document.getElementById('outputPreview');
+      const outputMeta = document.getElementById('outputMeta');
+
+      const pasteBtn = document.getElementById('pasteBtn');
+      const resetBtn = document.getElementById('resetBtn');
+
+      const matrixBody = document.getElementById('matrixBody');
+
+      const workCanvas = document.getElementById('workCanvas');
+      const workCtx = workCanvas.getContext('2d');
+
+      // State
+      let originalImage = null;
+      let originalFile = null;
+      let naturalW = 0, naturalH = 0;
+      let locked = true;
+      let currentFormat = 'png'; // default
+      let lastOutputBlob = null;
+      let lastOutputName = null;
+      let supports = {
+        webp: false,
+        gifNative: false,
+        gifEncoder: false
+      };
+
+      // Observe GIF encoder ready
+      function updateGifEncoderFlag() {
+        supports.gifEncoder = !!(window.__gifenc && window.__gifenc.GIFEncoder);
+        // Toggle note if encoder exists
+        gifSupportNote.classList.toggle('hidden', !supports.gifEncoder);
+      }
+      updateGifEncoderFlag();
+      window.addEventListener('gifenc:ready', updateGifEncoderFlag);
+
+      function humanSize(bytes) {
+        if (!Number.isFinite(bytes)) return '—';
+        const units = ['B', 'KB', 'MB', 'GB'];
+        let i = 0, n = bytes;
+        while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+        return `${n.toFixed(n < 10 && i > 0 ? 2 : 0)} ${units[i]}`;
+      }
+
+      function setActiveFormatButton(fmt) {
+        formatButtons.forEach(btn => {
+          const active = btn.dataset.format === fmt;
+          btn.classList.toggle('bg-neutral-800', active);
+          btn.classList.toggle('border-neutral-700', active);
+        });
+      }
+
+      function detectSupport() {
+        const testCanvas = document.createElement('canvas');
+        testCanvas.width = 1;
+        testCanvas.height = 1;
+        // WebP support
+        try {
+          supports.webp = testCanvas.toDataURL('image/webp').startsWith('data:image/webp');
+        } catch { supports.webp = false; }
+        // Native GIF support (rare)
+        try {
+          supports.gifNative = testCanvas.toDataURL('image/gif').startsWith('data:image/gif');
+        } catch { supports.gifNative = false; }
+
+        // Browser notes
+        const notes = [];
+        notes.push(supports.webp ? 'WebP ✓' : 'WebP ×');
+        notes.push((supports.gifNative || supports.gifEncoder) ? 'GIF export ✓' : 'GIF export ×');
+        browserNotes.textContent = notes.join(' · ');
+      }
+
+      function buildMatrix() {
+        const rows = [
+          { from: 'JPEG (.jpg)', key: 'jpeg' },
+          { from: 'PNG (.png)', key: 'png' },
+          { from: 'WebP (.webp)', key: 'webp' },
+          { from: 'BMP (.bmp)', key: 'bmp' },
+          { from: 'GIF (.gif)', key: 'gif' }
+        ];
+        const tbody = document.createDocumentFragment();
+        const iconCheck = '<span class="inline-flex items-center gap-1 text-emerald-400"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path stroke-width="2" d="M20 6 9 17l-5-5"/></svg> <span>Yes</span></span>';
+        const iconWarn = '<span class="inline-flex items-center gap-1 text-amber-400"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path stroke-width="2" d="M12 9v4m0 4h.01"/><path stroke-width="2" d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg> <span>Static</span></span>';
+        rows.forEach(r => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="py-2 pr-4 border-b border-neutral-800 text-neutral-300">${r.from}</td>
+            <td class="py-2 px-4 border-b border-neutral-800">${iconCheck}</td>
+            <td class="py-2 px-4 border-b border-neutral-800">${iconCheck}</td>
+            <td class="py-2 px-4 border-b border-neutral-800">${supports.webp ? iconCheck : '<span class="text-neutral-500">WebP ×</span>'}</td>
+            <td class="py-2 px-4 border-b border-neutral-800">${iconCheck}</td>
+            <td class="py-2 px-4 border-b border-neutral-800">${(supports.gifNative || supports.gifEncoder) ? iconWarn : '<span class="text-neutral-500">GIF ×</span>'}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+        matrixBody.innerHTML = '';
+        matrixBody.appendChild(tbody);
+      }
+
+      function resetUI(full = false) {
+        inputPreview.src = '';
+        outputPreview.src = '';
+        outputMeta.textContent = '—';
+        gifNote.classList.add('hidden');
+        metaName.textContent = '—';
+        metaType.textContent = '—';
+        metaSize.textContent = '—';
+        metaDims.textContent = '—';
+        downloadLink.classList.add('pointer-events-none');
+        downloadLink.classList.add('text-neutral-500');
+        openNewTabBtn.disabled = true;
+        convertBtn.disabled = true;
+        convertBtn.classList.add('text-neutral-500');
+        lastOutputBlob = null;
+        lastOutputName = null;
+        if (full) {
+          originalImage = null;
+          originalFile = null;
+          naturalW = 0; naturalH = 0;
+          widthInput.value = '';
+          heightInput.value = '';
+        }
+      }
+
+      // File handling
+      async function handleFile(file) {
+        resetUI();
+        if (!file) return;
+        originalFile = file;
+        metaName.textContent = file.name || '(pasted)';
+        metaType.textContent = file.type || '—';
+        metaSize.textContent = humanSize(file.size);
+        gifNote.classList.toggle('hidden', !(file.type || '').includes('gif'));
+
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          originalImage = img;
+          naturalW = img.naturalWidth;
+          naturalH = img.naturalHeight;
+          inputPreview.src = url;
+          metaDims.textContent = `${naturalW} × ${naturalH}`;
+          widthInput.value = naturalW;
+          heightInput.value = naturalH;
+          convertBtn.disabled = false;
+          convertBtn.classList.remove('text-neutral-500');
+          updateControlsVisibility();
+          URL.revokeObjectURL(url);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          alert('Failed to load image. Please try another file.');
+        };
+        img.src = url;
+      }
+
+      // Drag & drop
+      ;['dragenter','dragover'].forEach(evt => {
+        dropZone.addEventListener(evt, e => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropZone.querySelector('.border-dashed').classList.add('border-neutral-700');
+        });
+      });
+      ;['dragleave','drop'].forEach(evt => {
+        dropZone.addEventListener(evt, e => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropZone.querySelector('.border-dashed').classList.remove('border-neutral-700');
+        });
+      });
+      dropZone.addEventListener('drop', e => {
+        const file = e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) handleFile(file);
+      });
+
+      // Input change
+      fileInput.addEventListener('change', e => {
+        const file = e.target.files && e.target.files[0];
+        if (file) handleFile(file);
+      });
+
+      // Paste support
+      pasteBtn.addEventListener('click', async () => {
+        try {
+          const items = await navigator.clipboard.read();
+          for (const item of items) {
+            for (const type of item.types) {
+              if (type.startsWith('image/')) {
+                const blob = await item.getType(type);
+                const file = new File([blob], `pasted.${type.split('/')[1]}`, { type });
+                handleFile(file);
+                return;
+              }
+            }
+          }
+          alert('No image found in clipboard.');
+        } catch (err) {
+          alert('Clipboard read not permitted. Use Ctrl/Cmd+V on the page after copying an image.');
+        }
+      });
+      window.addEventListener('paste', e => {
+        const items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        for (const it of items) {
+          if (it.type && it.type.startsWith('image/')) {
+            const blob = it.getAsFile();
+            const file = new File([blob], `pasted.${(blob.type || 'png').split('/')[1]}`, { type: blob.type });
+            handleFile(file);
+            break;
+          }
+        }
+      });
+
+      // Format switching
+      formatTabs.addEventListener('click', e => {
+        const btn = e.target.closest('button[data-format]');
+        if (!btn) return;
+        const fmt = btn.dataset.format;
+        currentFormat = fmt;
+        setActiveFormatButton(fmt);
+        updateControlsVisibility();
+      });
+
+      function updateControlsVisibility() {
+        // Show quality only for JPEG/WebP
+        const showQuality = currentFormat === 'jpeg' || currentFormat === 'webp';
+        qualityRow.classList.toggle('hidden', !showQuality);
+
+        // Show background row for non-alpha outputs (JPEG, BMP, GIF)
+        const showBg = currentFormat === 'jpeg' || currentFormat === 'bmp' || currentFormat === 'gif';
+        bgRow.classList.toggle('hidden', !showBg);
+
+        // GIF encoder note
+        gifSupportNote.classList.toggle('hidden', !(currentFormat === 'gif' && (supports.gifNative || supports.gifEncoder)));
+
+        // If selected format is unsupported (none for GIF now), disable convert
+        const unsupported = currentFormat === 'webp' && !supports.webp;
+        convertBtn.disabled = !originalImage || unsupported;
+        convertBtn.classList.toggle('text-neutral-500', convertBtn.disabled);
+      }
+
+      // Quality controls
+      qButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+          qButtons.forEach(b => {
+            b.classList.remove('bg-neutral-800','border-neutral-700');
+          });
+          btn.classList.add('bg-neutral-800','border-neutral-700');
+          const q = parseFloat(btn.dataset.q);
+          qualityInput.value = Math.round(q * 100);
+        });
+      });
+      // Default active quality button
+      (function markDefaultQ(){
+        const def = qButtons.find(b => b.dataset.q === '0.92');
+        if (def) def.click();
+      })();
+
+      // BG color sync
+      function validHex(x) {
+        return /^#([0-9a-fA-F]{6})$/.test(x);
+      }
+      bgColorInput.addEventListener('input', () => {
+        bgHexInput.value = bgColorInput.value.toLowerCase();
+      });
+      bgHexInput.addEventListener('input', () => {
+        const v = bgHexInput.value.trim();
+        if (validHex(v)) bgColorInput.value = v;
+      });
+
+      // Size + lock ratio
+      let aspect = 1;
+      function updateAspect() {
+        if (naturalW > 0 && naturalH > 0) {
+          aspect = naturalW / naturalH;
+        }
+      }
+      lockBtn.addEventListener('click', () => {
+        locked = !locked;
+        const icon = lockBtn.querySelector('i[data-lucide]');
+        lockBtn.title = locked ? 'Unlock aspect ratio' : 'Lock aspect ratio';
+        icon.setAttribute('data-lucide', locked ? 'link-2' : 'unlink-2');
+        lucide.createIcons({ attrs: { 'stroke-width': 1.5 } });
+        lockBtn.classList.toggle('bg-neutral-800', locked);
+        lockBtn.classList.toggle('border-neutral-700', locked);
+        if (locked) updateAspect();
+      });
+      widthInput.addEventListener('input', () => {
+        const w = parseInt(widthInput.value, 10);
+        if (locked && aspect && isFinite(w) && w > 0) {
+          heightInput.value = Math.max(1, Math.round(w / aspect));
+        }
+      });
+      heightInput.addEventListener('input', () => {
+        const h = parseInt(heightInput.value, 10);
+        if (locked && aspect && isFinite(h) && h > 0) {
+          widthInput.value = Math.max(1, Math.round(h * aspect));
+        }
+      });
+      resetSizeBtn.addEventListener('click', () => {
+        widthInput.value = naturalW || '';
+        heightInput.value = naturalH || '';
+        updateAspect();
+      });
+
+      // Convert handler
+      convertBtn.addEventListener('click', async () => {
+        if (!originalImage) return;
+        const targetFmt = currentFormat;
+        const w = Math.max(1, parseInt(widthInput.value || naturalW, 10));
+        const h = Math.max(1, parseInt(heightInput.value || naturalH, 10));
+
+        // Prepare canvas
+        workCanvas.width = w;
+        workCanvas.height = h;
+
+        // Decide if we need to fill background (for non-alpha formats)
+        const needsBg = targetFmt === 'jpeg' || targetFmt === 'bmp' || targetFmt === 'gif';
+        if (needsBg) {
+          workCtx.save();
+          workCtx.fillStyle = bgColorInput.value;
+          workCtx.fillRect(0, 0, w, h);
+          workCtx.restore();
+        } else {
+          // Clear to transparent
+          workCtx.clearRect(0, 0, w, h);
+        }
+
+        // Draw image scaled into canvas, contain fit
+        const scale = Math.min(w / naturalW, h / naturalH);
+        const dw = Math.round(naturalW * scale);
+        const dh = Math.round(naturalH * scale);
+        const dx = Math.floor((w - dw) / 2);
+        const dy = Math.floor((h - dh) / 2);
+        workCtx.imageSmoothingQuality = 'high';
+        workCtx.drawImage(originalImage, dx, dy, dw, dh);
+
+        // Produce blob based on format
+        let blob = null;
+        let mime = '';
+        if (targetFmt === 'png') {
+          mime = 'image/png';
+          blob = await new Promise(res => workCanvas.toBlob(res, mime));
+        } else if (targetFmt === 'jpeg') {
+          mime = 'image/jpeg';
+          const q = Math.min(1, Math.max(0.01, (parseInt(qualityInput.value, 10) || 92) / 100));
+          blob = await new Promise(res => workCanvas.toBlob(res, mime, q));
+        } else if (targetFmt === 'webp') {
+          mime = 'image/webp';
+          const q = Math.min(1, Math.max(0.01, (parseInt(qualityInput.value, 10) || 92) / 100));
+          try {
+            blob = await new Promise(res => workCanvas.toBlob(res, mime, q));
+            if (!blob) throw new Error('WebP unsupported');
+          } catch {
+            alert('WebP export is not supported in this browser.');
+            return;
+          }
+        } else if (targetFmt === 'bmp') {
+          mime = 'image/bmp';
+          const imgData = workCtx.getImageData(0, 0, w, h);
+          blob = encodeBMP(imgData);
+        } else if (targetFmt === 'gif') {
+          mime = 'image/gif';
+          // Prefer custom encoder for consistent support
+          if (supports.gifEncoder && window.__gifenc) {
+            const imgData = workCtx.getImageData(0, 0, w, h);
+            const { GIFEncoder, quantize, applyPalette } = window.__gifenc;
+            // Quantize to 256 colors and encode single static frame
+            const palette = quantize(imgData.data, 256);
+            const index = applyPalette(imgData.data, palette);
+            const enc = GIFEncoder();
+            enc.writeFrame(index, w, h, { palette, delay: 0 });
+            enc.finish();
+            const bytes = enc.bytesView();
+            blob = new Blob([bytes], { type: mime });
+          } else if (supports.gifNative) {
+            const dataUrl = workCanvas.toDataURL(mime);
+            const bstr = atob(dataUrl.split(',')[1]);
+            const u8 = new Uint8Array(bstr.length);
+            for (let i = 0; i < bstr.length; i++) u8[i] = bstr.charCodeAt(i);
+            blob = new Blob([u8], { type: mime });
+          } else {
+            alert('GIF encoder not ready. Please wait a moment and try again.');
+            return;
+          }
+        }
+
+        if (!blob) {
+          alert('Failed to generate output. Try a different format.');
+          return;
+        }
+
+        const baseName = (originalFile?.name || 'image').replace(/\.[^.]+$/, '');
+        const ext = targetFmt === 'jpeg' ? 'jpg' : targetFmt;
+        const outName = `${baseName}.${ext}`;
+        lastOutputBlob = blob;
+        lastOutputName = outName;
+
+        // Update download link
+        const objUrl = URL.createObjectURL(blob);
+        downloadLink.href = objUrl;
+        downloadLink.download = outName;
+        downloadLink.classList.remove('pointer-events-none');
+        downloadLink.classList.remove('text-neutral-500');
+
+        // Open in new tab
+        openNewTabBtn.disabled = false;
+        openNewTabBtn.onclick = () => {
+          const tabUrl = URL.createObjectURL(blob);
+          window.open(tabUrl, '_blank', 'noopener,noreferrer');
+          setTimeout(() => URL.revokeObjectURL(tabUrl), 5000);
+        };
+
+        // Output preview + meta
+        outputPreview.src = objUrl;
+        outputMeta.textContent = `${ext.toUpperCase()} • ${w} × ${h} • ${humanSize(blob.size)}`;
+      });
+
+      // BMP encoder (24-bit, BI_RGB)
+      function encodeBMP(imageData) {
+        const w = imageData.width;
+        const h = imageData.height;
+        const rgba = imageData.data;
+        const rowSize = Math.floor((24 * w + 31) / 32) * 4; // 4-byte aligned
+        const pixelArraySize = rowSize * h;
+        const fileHeaderSize = 14;
+        const infoHeaderSize = 40;
+        const fileSize = fileHeaderSize + infoHeaderSize + pixelArraySize;
+        const offset = fileHeaderSize + infoHeaderSize;
+
+        const buffer = new ArrayBuffer(fileSize);
+        const dv = new DataView(buffer);
+        let p = 0;
+
+        // BITMAPFILEHEADER
+        dv.setUint8(p++, 0x42); // 'B'
+        dv.setUint8(p++, 0x4D); // 'M'
+        dv.setUint32(p, fileSize, true); p += 4;
+        dv.setUint16(p, 0, true); p += 2;
+        dv.setUint16(p, 0, true); p += 2;
+        dv.setUint32(p, offset, true); p += 4;
+
+        // BITMAPINFOHEADER
+        dv.setUint32(p, infoHeaderSize, true); p += 4;
+        dv.setInt32(p, w, true); p += 4;
+        dv.setInt32(p, h, true); p += 4; // bottom-up
+        dv.setUint16(p, 1, true); p += 2; // planes
+        dv.setUint16(p, 24, true); p += 2; // bpp
+        dv.setUint32(p, 0, true); p += 4; // BI_RGB
+        dv.setUint32(p, pixelArraySize, true); p += 4;
+        dv.setInt32(p, 2835, true); p += 4; // 72 DPI
+        dv.setInt32(p, 2835, true); p += 4;
+        dv.setUint32(p, 0, true); p += 4; // colors used
+        dv.setUint32(p, 0, true); p += 4; // important colors
+
+        // Pixel data (BGR, bottom-up)
+        const padding = rowSize - w * 3;
+        let pos = offset;
+        for (let y = h - 1; y >= 0; y--) {
+          for (let x = 0; x < w; x++) {
+            const idx = (y * w + x) * 4;
+            const r = rgba[idx];
+            const g = rgba[idx + 1];
+            const b = rgba[idx + 2];
+            dv.setUint8(pos++, b);
+            dv.setUint8(pos++, g);
+            dv.setUint8(pos++, r);
+          }
+          for (let i = 0; i < padding; i++) dv.setUint8(pos++, 0);
+        }
+
+        return new Blob([buffer], { type: 'image/bmp' });
+      }
+
+      // Reset button
+      resetBtn.addEventListener('click', () => {
+        resetUI(true);
+        fileInput.value = '';
+        widthInput.value = '';
+        heightInput.value = '';
+        currentFormat = 'png';
+        setActiveFormatButton(currentFormat);
+        updateControlsVisibility();
+      });
+
+      // Init
+      (function init() {
+        detectSupport();
+        setActiveFormatButton(currentFormat);
+        updateControlsVisibility();
+        updateAspect();
+        buildMatrix();
+
+        // Make convert button primary if ready
+        convertBtn.addEventListener('mouseenter', () => {
+          if (!convertBtn.disabled) {
+            convertBtn.classList.add('hover:bg-neutral-800','hover:border-neutral-700');
+          }
+        });
+
+        // When GIF encoder becomes ready, refresh UI/matrix/notes
+        window.addEventListener('gifenc:ready', () => {
+          detectSupport();
+          updateControlsVisibility();
+          buildMatrix();
+        });
+      })();
+    </script>
+  </body>
+</html>
